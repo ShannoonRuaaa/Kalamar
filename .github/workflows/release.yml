@@ -83,6 +83,11 @@ jobs:
           Copy-Item target/release/kalamar.exe "$out\Kalamar.exe"
           Copy-Item "target/release/bundle/nsis/$setup" "$out\$setup"
           Copy-Item "$env:RUNNER_TEMP\notes.txt" "$out\RELEASE-NOTES.txt"
+          $zipStage = "$env:RUNNER_TEMP\portable-zip"
+          New-Item -ItemType Directory -Force $zipStage | Out-Null
+          Copy-Item target/release/kalamar.exe "$zipStage\Kalamar.exe"
+          Copy-Item ..\..\recomplauncher.json "$zipStage\recomplauncher.json"
+          Compress-Archive -Path "$zipStage\*" -DestinationPath "$out\Kalamar-${env:VERSION}-Windows-x64.zip" -Force
           $channel = if ($env:VERSION -match '-') { 'beta' } else { 'stable' }
           cargo run --release --locked --quiet --example release_sign -- manifest --repo $env:REPO --version $env:VERSION --channel $channel --notes "$out\RELEASE-NOTES.txt" --portable "$out\Kalamar.exe" --installer "$out\$setup" --out $out
           if ($LASTEXITCODE -ne 0) { throw 'manifest' }

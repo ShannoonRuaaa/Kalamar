@@ -131,6 +131,17 @@ $OutFull = (Resolve-Path -LiteralPath $Out).Path
 Copy-Item -LiteralPath $Exe -Destination (Join-Path $OutFull 'Kalamar.exe')
 Copy-Item -LiteralPath $Setup -Destination (Join-Path $OutFull $SetupName)
 Copy-Item -LiteralPath $NotesFull -Destination (Join-Path $OutFull 'RELEASE-NOTES.txt')
+$RepoRoot = Split-Path $Launcher -Parent
+$RlManifest = Join-Path $RepoRoot 'recomplauncher.json'
+if (Test-Path -LiteralPath $RlManifest) {
+    $ZipStage = Join-Path $env:TEMP "kalamar-portable-$Version"
+    if (Test-Path -LiteralPath $ZipStage) { Remove-Item -LiteralPath $ZipStage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $ZipStage | Out-Null
+    Copy-Item -LiteralPath $Exe -Destination (Join-Path $ZipStage 'Kalamar.exe')
+    Copy-Item -LiteralPath $RlManifest -Destination (Join-Path $ZipStage 'recomplauncher.json')
+    Compress-Archive -Path (Join-Path $ZipStage '*') -DestinationPath (Join-Path $OutFull "Kalamar-$Version-Windows-x64.zip") -Force
+    Remove-Item -LiteralPath $ZipStage -Recurse -Force
+}
 
 Push-Location $Tauri
 try {
