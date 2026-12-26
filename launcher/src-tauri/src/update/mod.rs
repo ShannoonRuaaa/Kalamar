@@ -21,6 +21,19 @@ pub mod net;
 pub mod version;
 
 #[cfg(test)]
+mod recomplauncher_tests {
+    use super::*;
+
+    #[test]
+    fn recomplauncher_disables_update_source() {
+        let fake = Some(Source::github("CyriacFR/Kalamar", Vec::new()));
+        assert!(source_for(false, fake.clone()).is_some());
+        assert!(source_for(true, fake).is_none());
+        assert!(source_for(true, None).is_none());
+    }
+}
+
+#[cfg(test)]
 mod e2e_tests;
 #[cfg(test)]
 pub mod testkit;
@@ -762,8 +775,20 @@ pub fn early_data_dir() -> Option<PathBuf> {
 
 /// First thing at start: finishes or undoes an interrupted update. `false`: the previous version was put back and
 /// started, this process must quit now.
+/// Set to `1` by RecompLauncher: disables all self-updates because the launcher manages releases.
+pub const ENV_RECOMPLAUNCHER: &str = "RECOMPLAUNCHER";
+
+/// Whether an external launcher (`RECOMPLAUNCHER=1`) owns updates for this process.
+pub fn managed_by_recomplauncher() -> bool {
+    std::env::var(ENV_RECOMPLAUNCHER).is_ok_and(|v| v.trim() == "1")
+}
+
+fn source_for(managed: bool, configured: Option<Source>) -> Option<Source> {
+    if managed { None } else { configured }
+}
+
 pub fn early_start() -> bool {
-    if channel::source().is_none() {
+    if source_for(managed_by_recomplauncher(), channel::source()).is_none() {
         return true;
     }
     let (Some(data), Ok(exe)) = (early_data_dir(), std::env::current_exe()) else { return true };
@@ -809,7 +834,8 @@ pub fn prefs_changed(app: &AppHandle, prefs: &UpdatePrefs) {
 
 /// Built in `setup`: reads `<data>\update\`, no network.
 pub fn updater(data_dir: &Path, prefs: &UpdatePrefs) -> Updater {
-    Updater::new(channel::source(), data_dir, env!("CARGO_PKG_VERSION"), std::env::current_exe().ok(), apply::temp_roots(), prefs.channel)
+    let source = source_for(managed_by_recomplauncher(), channel::source());
+    Updater::new(source, data_dir, env!("CARGO_PKG_VERSION"), std::env::current_exe().ok(), apply::temp_roots(), prefs.channel)
 }
 
 /// After `setup`: removes leftovers of earlier updates and schedules the automatic checks (20 s after start, then every

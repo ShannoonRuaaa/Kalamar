@@ -24,6 +24,7 @@ mod cli;
 mod shell;
 mod winutil;
 mod online;
+mod prepare;
 pub mod loadouts;
 pub mod profile;
 pub mod proto;
@@ -80,6 +81,10 @@ pub fn run() {
     trace::init();
     // The data folder first (an earlier launcher's moved once): the update check below reads its journal there.
     let _ = datadir::current();
+    // Headless `--prepare` mode (used by external launchers such as RecompLauncher) skips the GUI completely.
+    if let Some(code) = prepare::run_if_requested() {
+        std::process::exit(code);
+    }
     // An update interrupted or on trial is finished or undone before anything else (no window, no network).
     if !update::early_start() {
         trace::mark("update:rolled back, previous version started");

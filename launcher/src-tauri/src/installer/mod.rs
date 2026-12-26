@@ -735,6 +735,27 @@ impl Installer {
         });
         Ok(snap)
     }
+
+    /// Runs an installation synchronously on the current thread (used by headless `--prepare` mode).
+    pub fn run_blocking(&self, req: InstallRequest, bundle_dir: Option<PathBuf>, emit: Emit, on_root: OnRoot) -> Snapshot {
+        {
+            let mut g = self.lock();
+            let mut s = Snapshot::idle();
+            s.active = true;
+            s.install_dir = Some(req.install_dir.clone());
+            let lay = Layout::new(&req.install_dir);
+            s.game_root = Some(lay.game().display().to_string());
+            s.logs_dir = Some(lay.logs().display().to_string());
+            g.snap = s;
+            g.job = None;
+            g.bg_jobs.clear();
+            g.halts.clear();
+        }
+        self.cancel.store(false, Ordering::SeqCst);
+        let mut run = Run::new(self.clone(), req, bundle_dir, emit, on_root);
+        run.execute();
+        self.snapshot()
+    }
 }
 
 /// One run of the pipeline.

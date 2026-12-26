@@ -39,6 +39,8 @@ pub const LEGACY_IDENTIFIER: &str = "dev.splat3recomp.launcher";
 pub const ENV_DATA: &str = "KALAMAR_DATA";
 /// The older name of `KALAMAR_DATA`, still read when the new one is unset.
 pub const LEGACY_ENV_DATA: &str = "SPLAT3_LAUNCHER_DATA";
+/// Set by RecompLauncher (`{data}`): honored when Kalamar's own overrides are unset.
+pub const ENV_RECOMPLAUNCHER_DATA: &str = "RECOMPLAUNCHER_DATA";
 /// Tests: a folder standing for `%USERPROFILE%\AppData` (`Roaming`, `Local` inside it).
 pub const ENV_APPDATA: &str = "KALAMAR_APPDATA";
 pub const JOURNAL: &str = "data-move.json";
@@ -189,7 +191,7 @@ pub fn current() -> &'static Resolved {
 }
 
 fn decide(get: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Resolved {
-    for var in [ENV_DATA, LEGACY_ENV_DATA] {
+    for var in [ENV_DATA, LEGACY_ENV_DATA, ENV_RECOMPLAUNCHER_DATA] {
         if let Some(v) = get(var).filter(|v| !v.is_empty()) {
             return Resolved { dir: v.into(), outcome: Outcome::Override { var: var.into() }, webview: None };
         }
@@ -864,6 +866,10 @@ mod tests {
         assert_eq!((r.dir, r.outcome), (PathBuf::from(r"D:\new"), Outcome::Override { var: ENV_DATA.into() }));
         let r = decide(&env(&[(LEGACY_ENV_DATA, r"D:\old")]));
         assert_eq!((r.dir, r.outcome), (PathBuf::from(r"D:\old"), Outcome::Override { var: LEGACY_ENV_DATA.into() }));
+        let r = decide(&env(&[(ENV_RECOMPLAUNCHER_DATA, r"D:\rl")]));
+        assert_eq!((r.dir, r.outcome), (PathBuf::from(r"D:\rl"), Outcome::Override { var: ENV_RECOMPLAUNCHER_DATA.into() }));
+        let r = decide(&env(&[(ENV_DATA, r"D:\new"), (ENV_RECOMPLAUNCHER_DATA, r"D:\rl")]));
+        assert_eq!((r.dir, r.outcome), (PathBuf::from(r"D:\new"), Outcome::Override { var: ENV_DATA.into() }));
         let roots = Roots::from_env(&env(&[("APPDATA", r"C:\U\AppData\Roaming"), ("LOCALAPPDATA", r"C:\U\AppData\Local")])).unwrap();
         assert_eq!(roots.data(), PathBuf::from(r"C:\U\AppData\Roaming\dev.kalamar.launcher"));
         assert_eq!(roots.legacy(), PathBuf::from(r"C:\U\AppData\Roaming\dev.splat3recomp.launcher"));
