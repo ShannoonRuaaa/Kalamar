@@ -26,6 +26,7 @@
 #include "cfg.h"
 #include "cheats.h"
 #include "host.h"
+#include "rl_ach_host.h"
 #include "input.h"
 #include "mods.h"
 #include "platform/platform.h"
@@ -699,6 +700,7 @@ void cheats_set(int i, int on) {
     plat_xchg32(&c->on, on != 0);
     if (c->info.kind == CHEAT_CODE) rt_patch_switch(c->set, on);   // CHEAT_KEY: cheats_frame follows the buttons
     cfg_set(c->info.key, on ? "1" : "0");
+    if (on) rl_ach_host_casual("cheats");
     rt_log("cheats: %s/%s %s", c->info.mod, c->info.name, on ? "on" : "off");
 }
 
