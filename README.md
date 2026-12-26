@@ -1,5 +1,7 @@
 # Kalamar
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 **Kalamar** builds a native Windows version of a Nintendo Switch game *from your own copy of it*, on your own PC, and
 lets you play it offline with keyboard, mouse or gamepad. Multiplayer exists only if you choose to add a community
 server, and anyone can run one or write their own from the open documentation.
