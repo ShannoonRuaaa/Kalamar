@@ -25,6 +25,7 @@ pub struct PrepareCli {
     pub game: String,
     pub update: String,
     pub prod_keys: String,
+    pub cpu_target: Option<String>,
     pub jobs: u32,
     pub allow_prereqs: bool,
     pub force_rebuild: bool,
@@ -107,6 +108,14 @@ pub fn parse_prepare<I: IntoIterator<Item = String>>(args: I) -> Option<PrepareC
                     p.prod_keys = v;
                 }
             }
+            "--cpu" => {
+                if let Some(v) = inline.or_else(|| it.next()) {
+                    let norm = v.trim().to_ascii_lowercase();
+                    if matches!(norm.as_str(), "auto" | "v2" | "v3") {
+                        p.cpu_target = Some(norm);
+                    }
+                }
+            }
             "--jobs" => {
                 if let Some(v) = inline.or_else(|| it.next()) {
                     p.jobs = v.parse::<u32>().unwrap_or(0);
@@ -162,6 +171,7 @@ mod tests {
             "--update",
             "/tmp/upd.nsp",
             "--prod-keys=/tmp/prod.keys",
+            "--cpu=v2",
             "--jobs=8",
             "--allow-prereqs",
             "--force-rebuild",
@@ -171,6 +181,7 @@ mod tests {
         assert_eq!(got.game, "/tmp/base.nsp");
         assert_eq!(got.update, "/tmp/upd.nsp");
         assert_eq!(got.prod_keys, "/tmp/prod.keys");
+        assert_eq!(got.cpu_target.as_deref(), Some("v2"));
         assert_eq!(got.jobs, 8);
         assert!(got.allow_prereqs && got.force_rebuild && !got.free_build_files && !got.low_priority);
     }

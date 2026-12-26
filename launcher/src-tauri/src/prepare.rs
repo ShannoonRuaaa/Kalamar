@@ -78,7 +78,7 @@ fn run(cli: PrepareCli) -> i32 {
     let install_path = Path::new(&cli.install_dir);
     let lay = Layout::new(install_path);
     if !cli.force_rebuild
-        && let Some(check) = installer::update_check(install_path, &bundle_dir)
+        && let Some(check) = installer::update_check_for(install_path, &bundle_dir, cli.cpu_target.as_deref())
         && !check.available
         && lay.game_exe().is_file()
     {
@@ -100,6 +100,7 @@ fn run(cli: PrepareCli) -> i32 {
         force_rebuild: cli.force_rebuild,
         free_build_files: cli.free_build_files,
         low_priority: cli.low_priority,
+        cpu_target: cli.cpu_target,
     };
     emit_line("progress 0 Starting setup");
     let last_msg = Arc::new(Mutex::new(String::new()));

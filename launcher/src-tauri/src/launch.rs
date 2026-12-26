@@ -48,7 +48,60 @@ pub const OWNED_ENV: &[&str] = &[
     "SPLAT3_MATCH_REVEAL", "SPLAT3_MATCH_WAIT", "SPLAT3_MATCH_SHOTS", "SPLAT3_MATCH_PLAY", "SPLAT3_MATCH_ON_ERROR", "SPLAT3_MATCH_TIMEOUTS", "SPLAT3_MATCH_DIAG", "SPLAT3_MATCH_CMD", "SPLAT3_MATCH_LOADOUT", "SPLAT3_MATCH_STAGES",
     // Discord presence (discord/mod.rs): set below for every launch; the engine's test pipe name never reaches a game
     "SPLAT3_DISCORD_PRESENCE", "SPLAT3_DISCORD_IPC",
+    // Graphics backend, performance pacing, and OpenGL adapter flags (graphics_env below)
+    "TOTK_GPU", "TOTK_OPERATION_MODE", "TOTK_LATE_INPUT", "TOTK_REPLAY_ASYNC", "TOTK_UBO_SNAPSHOT",
+    "GL_UPLOAD_MIB", "GL_GROUP_COND", "GL_REUSE_SAMPLERS", "GL_REUSE_PADDING", "GL_DIRECT_UBO",
+    "GL_TEX_BARRIER", "GL_STATE42", "GL_STREAM42", "GL_OVERLAP42", "GL_ADAPT_SMALL_ASTC",
 ];
+
+/// Verified OpenGL adapter/replay fast-path flags enabled together when `gl_fast_paths` is on.
+pub const GL_FAST_PATH_ENV: &[&str] = &[
+    "GL_GROUP_COND", "GL_REUSE_SAMPLERS", "GL_REUSE_PADDING", "GL_DIRECT_UBO",
+    "GL_TEX_BARRIER", "GL_STATE42", "GL_STREAM42", "GL_OVERLAP42", "GL_ADAPT_SMALL_ASTC",
+];
+
+/// Forces borderless fullscreen when launched from RecompLauncher's Big Picture mode (`RECOMPLAUNCHER_MODE=bigpicture`).
+pub fn bigpicture_env(mode: Option<&str>) -> Option<(String, String)> {
+    match mode.map(str::trim) {
+        Some("bigpicture") => Some(("TOTK_FULLSCREEN".into(), "1".into())),
+        _ => None,
+    }
+}
+
+/// Converts persisted graphics and performance preferences into launch environment variables.
+pub fn graphics_env(prefs: &crate::config::GraphicsPrefs) -> Vec<(String, String)> {
+    let mut env = Vec::new();
+    match prefs.gpu_backend.as_str() {
+        "vulkan" => env.push(("TOTK_GPU".into(), "vulkan".into())),
+        "opengl" => {
+            // The OpenGL live adapter hooks the null graphics backend (`KLM_GPU=null`).
+            env.push(("TOTK_GPU".into(), "null".into()));
+            let mib = prefs.gl_upload_mib.clamp(crate::config::GL_UPLOAD_MIN, crate::config::GL_UPLOAD_MAX);
+            env.push(("GL_UPLOAD_MIB".into(), mib.to_string()));
+            if prefs.gl_fast_paths {
+                for flag in GL_FAST_PATH_ENV {
+                    env.push(((*flag).into(), "1".into()));
+                }
+            }
+        }
+        _ => {}
+    }
+    if matches!(prefs.operation_mode.as_str(), "docked" | "handheld") {
+        env.push(("TOTK_OPERATION_MODE".into(), prefs.operation_mode.clone()));
+    }
+    for (key, val) in [
+        ("TOTK_LATE_INPUT", prefs.late_input.as_str()),
+        ("TOTK_REPLAY_ASYNC", prefs.replay_async.as_str()),
+        ("TOTK_UBO_SNAPSHOT", prefs.ubo_snapshot.as_str()),
+    ] {
+        match val {
+            "on" => env.push((key.into(), "1".into())),
+            "off" => env.push((key.into(), "0".into())),
+            _ => {}
+        }
+    }
+    env
+}
 
 /// The prefix the runtime documents its variables under and reads first (`KLM_FPS_LIMIT`, `KLM_MATCH`).
 pub const ENV_PREFIX: &str = "KLM_";
@@ -633,6 +686,48 @@ mod tests {
         // what the interface shows: the documented names only
         let shown = shown_env(&[("SPLAT3_START".into(), "hub".into()), ("PATH".into(), "p".into())]);
         assert_eq!(shown, [("KLM_START".to_string(), "hub".to_string()), ("PATH".to_string(), "p".to_string())]);
+    }
+
+    #[test]
+    fn graphics_env_maps_backends_gl_flags_and_perf_overrides() {
+        use crate::config::GraphicsPrefs;
+        assert!(graphics_env(&GraphicsPrefs::default()).is_empty());
+
+        let vk = graphics_env(&GraphicsPrefs {
+            gpu_backend: "vulkan".into(),
+            operation_mode: "handheld".into(),
+            late_input: "off".into(),
+            replay_async: "on".into(),
+            ubo_snapshot: "off".into(),
+            ..Default::default()
+        });
+        assert_eq!(
+            vk,
+            vec![
+                ("TOTK_GPU".into(), "vulkan".into()),
+                ("TOTK_OPERATION_MODE".into(), "handheld".into()),
+                ("TOTK_LATE_INPUT".into(), "0".into()),
+                ("TOTK_REPLAY_ASYNC".into(), "1".into()),
+                ("TOTK_UBO_SNAPSHOT".into(), "0".into()),
+            ]
+        );
+
+        let gl_fast = graphics_env(&GraphicsPrefs { gpu_backend: "opengl".into(), gl_upload_mib: 999, gl_fast_paths: true, ..Default::default() });
+        assert_eq!(gl_fast[0], ("TOTK_GPU".into(), "null".into()));
+        assert_eq!(gl_fast[1], ("GL_UPLOAD_MIB".into(), "768".into()));
+        assert!(gl_fast.iter().any(|(k, v)| k == "GL_REUSE_SAMPLERS" && v == "1"));
+        assert!(gl_fast.iter().any(|(k, v)| k == "GL_DIRECT_UBO" && v == "1"));
+        assert_eq!(gl_fast.len(), 2 + GL_FAST_PATH_ENV.len());
+
+        let gl_plain = graphics_env(&GraphicsPrefs { gpu_backend: "opengl".into(), gl_upload_mib: 384, gl_fast_paths: false, ..Default::default() });
+        assert_eq!(gl_plain, vec![("TOTK_GPU".into(), "null".into()), ("GL_UPLOAD_MIB".into(), "384".into())]);
+        // GL_* variables stay unprefixed under runtime_env while TOTK_GPU gets KLM_GPU as well.
+        let expanded = runtime_env(&gl_plain);
+        assert_eq!(expanded, vec![("KLM_GPU".into(), "null".into()), ("TOTK_GPU".into(), "null".into()), ("GL_UPLOAD_MIB".into(), "384".into())]);
+
+        assert_eq!(bigpicture_env(Some("bigpicture")), Some(("TOTK_FULLSCREEN".into(), "1".into())));
+        assert_eq!(bigpicture_env(Some("desktop")), None);
+        assert_eq!(bigpicture_env(None), None);
     }
 
     #[test]
