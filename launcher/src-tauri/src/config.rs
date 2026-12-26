@@ -61,6 +61,66 @@ impl Default for UiPrefs {
     }
 }
 
+/// Graphics backend, performance pacing, and CPU build target preferences.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct GraphicsPrefs {
+    /// Graphics backend passed to the game: `auto` (leave unset), `vulkan`, or `opengl`.
+    pub gpu_backend: String,
+    /// CPU instruction set target for compilation: `auto` (host level), `v2` (portable x86-64-v2), or `v3`.
+    pub cpu_target: String,
+    /// Console operation mode override: `auto`, `docked`, or `handheld`.
+    pub operation_mode: String,
+    /// `KLM_LATE_INPUT` override: `auto`, `on`, or `off`.
+    pub late_input: String,
+    /// `KLM_REPLAY_ASYNC` override: `auto`, `on`, or `off`.
+    pub replay_async: String,
+    /// `KLM_UBO_SNAPSHOT` override: `auto`, `on`, or `off`.
+    pub ubo_snapshot: String,
+    /// OpenGL upload cache budget in MiB (`GL_UPLOAD_MIB`), used when `gpu_backend == "opengl"`.
+    pub gl_upload_mib: u32,
+    /// Enable the verified OpenGL replay/adapter fast-path flags when `gpu_backend == "opengl"`.
+    pub gl_fast_paths: bool,
+}
+
+pub const GPU_BACKENDS: [&str; 3] = ["auto", "vulkan", "opengl"];
+pub const CPU_TARGETS: [&str; 3] = ["auto", "v2", "v3"];
+pub const OPERATION_MODES: [&str; 3] = ["auto", "docked", "handheld"];
+pub const TRI_MODES: [&str; 3] = ["auto", "on", "off"];
+pub const GL_UPLOAD_MIN: u32 = 128;
+pub const GL_UPLOAD_MAX: u32 = 768;
+pub const GL_UPLOAD_DEFAULT: u32 = 512;
+
+impl Default for GraphicsPrefs {
+    fn default() -> Self {
+        GraphicsPrefs {
+            gpu_backend: "auto".into(),
+            cpu_target: "auto".into(),
+            operation_mode: "auto".into(),
+            late_input: "auto".into(),
+            replay_async: "auto".into(),
+            ubo_snapshot: "auto".into(),
+            gl_upload_mib: GL_UPLOAD_DEFAULT,
+            gl_fast_paths: true,
+        }
+    }
+}
+
+impl GraphicsPrefs {
+    /// Clamps numeric budgets and resets unrecognized enum strings to `"auto"`.
+    pub fn sanitize(mut self) -> Self {
+        let keep = |v: String, allowed: &[&str]| if allowed.contains(&v.as_str()) { v } else { "auto".into() };
+        self.gpu_backend = keep(self.gpu_backend, &GPU_BACKENDS);
+        self.cpu_target = keep(self.cpu_target, &CPU_TARGETS);
+        self.operation_mode = keep(self.operation_mode, &OPERATION_MODES);
+        self.late_input = keep(self.late_input, &TRI_MODES);
+        self.replay_async = keep(self.replay_async, &TRI_MODES);
+        self.ubo_snapshot = keep(self.ubo_snapshot, &TRI_MODES);
+        self.gl_upload_mib = self.gl_upload_mib.clamp(GL_UPLOAD_MIN, GL_UPLOAD_MAX);
+        self
+    }
+}
+
 /// What the install wizard remembers: the folder and the paths of the player's three files (paths only; the files stay
 /// where they are), so a reinstall or a resume after a restart starts pre-filled.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -108,6 +168,7 @@ pub struct LauncherConfig {
     /// Default match server for private matches: a relay `ip` or `ip:port` (empty until the player fills it in).
     pub match_server: String,
     pub ui: UiPrefs,
+    pub graphics: GraphicsPrefs,
     pub install: InstallPrefs,
     /// The launcher's own updates (only used by a build that names an update repository, `update::channel`).
     pub update: crate::update::UpdatePrefs,
@@ -134,6 +195,7 @@ impl Default for LauncherConfig {
             second_dir: "userdata-p2".into(),
             match_server: String::new(),
             ui: UiPrefs::default(),
+            graphics: GraphicsPrefs::default(),
             install: InstallPrefs::default(),
             update: crate::update::UpdatePrefs::default(),
             discord: crate::discord::DiscordPrefs::default(),
@@ -373,6 +435,41 @@ mod tests {
         util::atomic_write(&config_path(&d), b"{ not json").unwrap();
         assert_eq!(load(&d), LauncherConfig::default());
         assert!(d.join("config.json.bad").exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn graphics_prefs_default_roundtrip_and_sanitize() {
+        let d = tmp("gfx");
+        util::atomic_write(&config_path(&d), br#"{"language":"en"}"#).unwrap();
+        let old = load(&d);
+        assert_eq!(old.graphics, GraphicsPrefs::default());
+        let custom = GraphicsPrefs {
+            gpu_backend: "opengl".into(),
+            cpu_target: "v2".into(),
+            operation_mode: "handheld".into(),
+            late_input: "off".into(),
+            replay_async: "on".into(),
+            ubo_snapshot: "off".into(),
+            gl_upload_mib: 640,
+            gl_fast_paths: false,
+        };
+        save(&d, &LauncherConfig { graphics: custom.clone(), ..old }).unwrap();
+        assert_eq!(load(&d).graphics, custom);
+        let bad = GraphicsPrefs {
+            gpu_backend: "directx".into(),
+            cpu_target: "v9".into(),
+            operation_mode: "tv".into(),
+            late_input: "maybe".into(),
+            replay_async: "yes".into(),
+            ubo_snapshot: "no".into(),
+            gl_upload_mib: 4096,
+            gl_fast_paths: true,
+        }
+        .sanitize();
+        assert_eq!(bad, GraphicsPrefs { gl_upload_mib: GL_UPLOAD_MAX, ..Default::default() });
+        let low = GraphicsPrefs { gl_upload_mib: 16, ..Default::default() }.sanitize();
+        assert_eq!(low.gl_upload_mib, GL_UPLOAD_MIN);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
