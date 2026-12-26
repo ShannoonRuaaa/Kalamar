@@ -6,13 +6,17 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Splatoon 3 base game (.xci or .nsp, title ID 0100C2500FC20000)",
-      "help": "Your own dump of Splatoon 3. Used once to build the native game inside this folder.",
+      "label": "Your game (.nup, or .xci/.nsp/.xcz/.nsz with keys)",
+      "help": "Your own dump of Splatoon 3 (title ID 0100C2500FC20000). A .nup needs no keys and can hold the 12.0.1 update.",
       "role": "game",
       "formats": [
         {
           "type": "file",
-          "extensions": ["xci", "nsp"],
+          "extensions": ["nup"]
+        },
+        {
+          "type": "file",
+          "extensions": ["xci", "nsp", "xcz", "nsz"],
           "requires": ["prod"]
         }
       ],
@@ -22,13 +26,14 @@
     },
     {
       "id": "update",
-      "label": "Splatoon 3 12.0.1 update (.nsp)",
-      "help": "Required for Kalamar's 12.0.1 target.",
+      "label": "Splatoon 3 12.0.1 update (.nsp or .nsz)",
+      "help": "Required when your base game does not already include the 12.0.1 update (for example, a .nup that already contains it).",
       "role": "update",
+      "optional": true,
       "formats": [
         {
           "type": "file",
-          "extensions": ["nsp"],
+          "extensions": ["nsp", "nsz"],
           "requires": ["prod"]
         }
       ]
@@ -36,7 +41,7 @@
     {
       "id": "prod",
       "label": "Your Switch's prod.keys",
-      "help": "Used only during setup to decrypt your own dumps with hactool. Never copied into saves.",
+      "help": "Used only during setup to decrypt your own .xci/.nsp/.xcz/.nsz dumps. Never needed for .nup and never copied into saves.",
       "role": "key",
       "formats": [
         {
@@ -47,7 +52,7 @@
     }
   ],
   "start": {
-    "program": ["Kalamar.exe"],
+    "program": ["Kalamar.exe", "Kalamar-x86_64.AppImage"],
     "args": ["--play", "full", "--minimized"],
     "env": {
       "KALAMAR_DATA": "{data}"
@@ -55,7 +60,7 @@
     "opens": "game"
   },
   "prepare": {
-    "program": ["Kalamar.exe"],
+    "program": ["Kalamar.exe", "Kalamar-x86_64.AppImage"],
     "args": [
       "--prepare",
       "--install-dir={data}/game",
@@ -68,8 +73,17 @@
       "KALAMAR_DATA": "{data}"
     },
     "label": "Extracting and compiling Splatoon 3 (12.0.1) from your copy",
-    "done": ["{data}/game/work/splatoon3-12.0.1/build/splat3.exe"],
-    "keeps_copy": true
+    "done": ["{data}/game/kalamar-install.json"],
+    "keeps_copy": true,
+    "options": [
+      {
+        "id": "cpu_v2",
+        "label": "Target x86-64-v2 (portable older CPU build)",
+        "note": "Compiles without AVX2/FMA requirements for older Intel/AMD CPUs (for example Skylake/Haswell-less systems).",
+        "default": false,
+        "args": ["--cpu=v2"]
+      }
+    ]
   },
   "config": [
     {
@@ -215,6 +229,12 @@
   "system": {
     "windows": {
       "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
       "graphics": {
         "vulkan": "1.3"
       }
