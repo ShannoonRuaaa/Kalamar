@@ -2103,9 +2103,10 @@ fn validate_request(r: &InstallRequest) -> AppResult<InstallRequest> {
     }
     // An install that already has the extracted ExeFS and merged RomFS is updated without the player's files.
     let need_files = !dir.is_absolute() || installer::needs_player_files(&installer::Layout::new(&dir));
+    let is_nup_base = !r.base_nsp.is_empty() && Path::new(&r.base_nsp).is_file() && installer::nsp::is_nup(Path::new(&r.base_nsp));
     for (key, p) in [("base_nsp", &r.base_nsp), ("update_nsp", &r.update_nsp), ("prod_keys", &r.prod_keys)] {
         let pb = PathBuf::from(p);
-        if !need_files && p.is_empty() {
+        if (!need_files || (is_nup_base && key != "base_nsp")) && p.is_empty() {
             continue;
         }
         if p.is_empty() || !pb.is_file() {

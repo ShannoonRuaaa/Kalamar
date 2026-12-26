@@ -79,6 +79,42 @@ impl Run {
             self.log("    the extracted game code and data are already here: your files are not needed");
             return self.checks_machine(warnings);
         }
+        let is_nup_base = nsp::is_nup(Path::new(&self.req.base_nsp));
+        if is_nup_base {
+            if self.req.base_nsp.trim().is_empty() || !Path::new(&self.req.base_nsp).is_file() {
+                return Err(Fail::new("file_missing").with("which", "base").with("path", &self.req.base_nsp));
+            }
+            let base = nsp::check_base(Path::new(&self.req.base_nsp));
+            if base.status == "bad" {
+                return Err(Fail::new("base_bad").with("check", base.code));
+            }
+            let has_separate_update = !self.req.update_nsp.trim().is_empty();
+            if has_separate_update {
+                if !Path::new(&self.req.update_nsp).is_file() {
+                    return Err(Fail::new("file_missing").with("which", "update").with("path", &self.req.update_nsp));
+                }
+                let upd = nsp::check_update(Path::new(&self.req.update_nsp));
+                if upd.status == "bad" {
+                    let mut f = Fail::new(if upd.code == "update_previous" { "update_previous" } else { "update_bad" }).with("check", upd.code);
+                    f.params.extend(upd.params.clone());
+                    return Err(f);
+                }
+                let keys = nsp::check_keys(Path::new(&self.req.prod_keys));
+                if keys.status == "bad" {
+                    return Err(Fail::new("keys_bad").with("check", keys.code));
+                }
+                self.update_known = upd.status == "ok";
+            } else {
+                let nup_info = nsp::inspect_nup(Path::new(&self.req.base_nsp)).ok();
+                self.update_known = nup_info.is_some_and(|i| i.has_update);
+            }
+            self.nsp_sizes = (base.program_size.unwrap_or(0), 0);
+            self.log("    using unencrypted .nup package (no keys needed)");
+            if base.status == "warn" {
+                warnings.push("base_unverified".to_string());
+            }
+            return self.checks_machine(warnings);
+        }
         let files = [("base", &self.req.base_nsp), ("update", &self.req.update_nsp), ("keys", &self.req.prod_keys)];
         for (which, p) in files {
             if p.trim().is_empty() || !Path::new(p).is_file() {
@@ -350,17 +386,54 @@ impl Run {
         let existed = main.is_file();
         if !existed {
             sys::remove_all(&exefs).map_err(|e| Fail::io("exefs", e))?;
-            let args = vec![
-                "-I".into(),
-                s(&self.lay.kit_tools().join("s3_extract.py")),
-                self.req.update_nsp.clone(),
-                self.req.prod_keys.clone(),
-                s(&exefs),
-                s(&self.lay.vendor()),
-            ];
             let (vpy, root) = (self.venv_py(), self.lay.root.clone());
+            let use_nup = nsp::is_nup(Path::new(&self.req.base_nsp)) && self.req.update_nsp.trim().is_empty();
+            let mut temp_update: Option<PathBuf> = None;
+            let args = if use_nup {
+                vec![
+                    "-I".into(),
+                    s(&self.lay.kit_tools().join("s3_nup.py")),
+                    "exefs".into(),
+                    self.req.base_nsp.clone(),
+                    s(&exefs),
+                ]
+            } else {
+                let upd_path = Path::new(&self.req.update_nsp);
+                let effective_upd = if nsp::is_ncz_container(upd_path) {
+                    let tmp = self.lay.game().join("tmp-update.nsp");
+                    std::fs::create_dir_all(self.lay.game()).map_err(|e| Fail::io("game", e))?;
+                    let ncz_args = vec![
+                        "-I".into(),
+                        s(&self.lay.kit_tools().join("s3_ncz.py")),
+                        self.req.update_nsp.clone(),
+                        s(&tmp),
+                        s(&self.lay.src().join("tools")),
+                    ];
+                    self.progress(StepId::Exefs, Some(0.1), Some("decompress".into()), None);
+                    let nc = self.exec(StepId::Exefs, &vpy, &ncz_args, &root, "exefs-decompress", false, &mut |_, _| {}, &mut |_| {})?;
+                    if nc != 0 || !tmp.is_file() {
+                        let _ = std::fs::remove_file(&tmp);
+                        return Err(self.fail_log("extract_failed", "exefs-decompress"));
+                    }
+                    temp_update = Some(tmp.clone());
+                    s(&tmp)
+                } else {
+                    self.req.update_nsp.clone()
+                };
+                vec![
+                    "-I".into(),
+                    s(&self.lay.kit_tools().join("s3_extract.py")),
+                    effective_upd,
+                    self.req.prod_keys.clone(),
+                    s(&exefs),
+                    s(&self.lay.vendor()),
+                ]
+            };
             self.progress(StepId::Exefs, None, Some("extract".into()), None);
             let code = self.exec(StepId::Exefs, &vpy, &args, &root, "exefs-extract", false, &mut |_, _| {}, &mut |_| {})?;
+            if let Some(t) = temp_update {
+                let _ = std::fs::remove_file(t);
+            }
             if code != 0 || !main.is_file() {
                 let _ = sys::remove_all(&exefs);
                 let mut f = self.fail_log(if code == 2 { "keys_cannot_decrypt" } else { "extract_failed" }, "exefs-extract");
@@ -420,11 +493,51 @@ impl Run {
             return Err(Fail::new("hactool_missing"));
         }
         let kt = self.lay.kit_tools();
+        let use_nup = nsp::is_nup(Path::new(&self.req.base_nsp)) && self.req.update_nsp.trim().is_empty();
+        if use_nup {
+            let args = vec![
+                "-I".into(),
+                s(&kt.join("s3_nup.py")),
+                "romfs".into(),
+                self.req.base_nsp.clone(),
+                s(&romfs),
+                s(&self.lay.vendor()),
+            ];
+            let (vpy, root) = (self.venv_py(), self.lay.root.clone());
+            let lay = self.lay.clone();
+            let after = move |code: i32, log: PathBuf| -> StepResult {
+                if code != 0 || !lay.romfs_done() {
+                    let _ = sys::remove_all(&lay.romfs());
+                    return Err(Fail { log: Some(log), exit_code: Some(code), ..Fail::new(merge_failure(code)) });
+                }
+                Ok(Flow::Done)
+            };
+            return self.spawn_background(StepId::Romfs, &vpy, &args, &root, "romfs-nup", Box::new(|_| {}), Box::new(after));
+        }
+        let mut temp_ncz_files: Vec<PathBuf> = Vec::new();
+        let (vpy, root) = (self.venv_py(), self.lay.root.clone());
+        let mut resolve_ncz = |raw: &str, name: &str| -> Result<String, Fail> {
+            let p = Path::new(raw);
+            if !nsp::is_ncz_container(p) {
+                return Ok(raw.to_string());
+            }
+            let tmp = self.lay.game().join(name);
+            let ncz_args = vec!["-I".into(), s(&kt.join("s3_ncz.py")), raw.to_string(), s(&tmp), s(&self.lay.src().join("tools"))];
+            let nc = self.exec(StepId::Romfs, &vpy, &ncz_args, &root, "romfs-decompress", false, &mut |_, _| {}, &mut |_| {})?;
+            if nc != 0 || !tmp.is_file() {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(self.fail_log("merge_failed", "romfs-decompress"));
+            }
+            temp_ncz_files.push(tmp.clone());
+            Ok(s(&tmp))
+        };
+        let effective_base = resolve_ncz(&self.req.base_nsp, "tmp-base.nsp")?;
+        let effective_update = resolve_ncz(&self.req.update_nsp, "tmp-update-romfs.nsp")?;
         let mut args = vec![
             "-I".into(),
             s(&kt.join("s3_merge.py")),
-            self.req.base_nsp.clone(),
-            self.req.update_nsp.clone(),
+            effective_base,
+            effective_update,
             self.req.prod_keys.clone(),
             s(&hactool),
             s(&romfs),
@@ -460,6 +573,9 @@ impl Run {
             // The temporary folder holds a key file derived from prod.keys: it goes whatever happened.
             for t in lay.merge_temps() {
                 let _ = sys::remove_all(&t);
+            }
+            for t in &temp_ncz_files {
+                let _ = std::fs::remove_file(t);
             }
             if code != 0 || !lay.romfs_done() {
                 let _ = sys::remove_all(&lay.romfs());

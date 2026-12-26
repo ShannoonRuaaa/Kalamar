@@ -214,9 +214,92 @@ pub fn xci_entries(f: &mut (impl Read + Seek), size: u64) -> std::io::Result<Vec
     Ok(entries.into_iter().map(|e| Entry { name: e.name, size: e.size }).collect())
 }
 
-/// The Program NCA: the largest plain `.nca` (not `.cnmt.nca`).
+/// Metadata read from an unencrypted Switch `.nup` package's header and title table (no keys needed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NupInfo {
+    pub base_id: Option<u64>,
+    pub has_update: bool,
+    pub update_version: Option<u32>,
+    pub dlc_count: usize,
+    pub has_exefs: bool,
+    pub has_romfs: bool,
+    pub size: u64,
+    pub declared_size: u64,
+}
+
+const NUP_NONE: u32 = u32::MAX;
+
+/// Returns `true` when `path` begins with the `.nup` magic (`NUP\x01`).
+pub fn is_nup(path: &Path) -> bool {
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).is_ok() && &magic == b"NUP\x01"
+}
+
+/// Reads the `.nup` header and title table (no decryption, no full-file scan).
+pub fn inspect_nup(path: &Path) -> std::io::Result<NupInfo> {
+    let mut f = std::fs::File::open(path)?;
+    let size = f.metadata()?.len();
+    if size < 0xB0 {
+        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "truncated .nup"));
+    }
+    let mut head = [0u8; 0xB0];
+    f.read_exact(&mut head)?;
+    if &head[0..4] != b"NUP\x01" || &head[0x80..0x84] != b"TOC\x01" {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a .nup package"));
+    }
+    let declared_size = u64::from_le_bytes(head[0x40..0x48].try_into().unwrap());
+    let nt = u32::from_le_bytes(head[0x84..0x88].try_into().unwrap()) as usize;
+    if nt == 0 || nt > 64 || 0xB0u64 + (nt as u64) * 0x40 > size {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "implausible .nup title table"));
+    }
+    let mut table = vec![0u8; nt * 0x40];
+    f.read_exact(&mut table)?;
+    let mut titles = Vec::with_capacity(nt);
+    for i in 0..nt {
+        let o = i * 0x40;
+        let id = u64::from_le_bytes(table[o..o + 8].try_into().unwrap());
+        let exefs = u32::from_le_bytes(table[o + 12..o + 16].try_into().unwrap());
+        let romfs = u32::from_le_bytes(table[o + 16..o + 20].try_into().unwrap());
+        let version = u32::from_le_bytes(table[o + 20..o + 24].try_into().unwrap());
+        titles.push((id, exefs, romfs, version));
+    }
+    let newest = titles.iter().max_by_key(|t| t.3).copied().unwrap();
+    let base = titles.iter().filter(|t| (t.0 & 0xFFF) == 0).min_by_key(|t| t.3).copied();
+    let (base_id, has_update, update_version, dlc_count) = match base {
+        Some((bid, _, _, bver)) => {
+            let upd = titles.iter().filter(|t| (t.0 == bid && t.3 > bver) || t.0 == (bid | 0x800)).map(|t| t.3).max();
+            let dlc = titles.iter().filter(|t| (t.0 & !0xFFF) == (bid | 0x1000) && (t.0 & 0xFFF) != 0).count();
+            (Some(bid), upd.is_some(), upd, dlc)
+        }
+        None => (None, false, None, 0),
+    };
+    Ok(NupInfo {
+        base_id,
+        has_update,
+        update_version,
+        dlc_count,
+        has_exefs: newest.1 != NUP_NONE,
+        has_romfs: newest.2 != NUP_NONE,
+        size,
+        declared_size,
+    })
+}
+
+/// Returns `true` when `path` is a compressed `.nsz` or `.xcz` container (entries include `.ncz`).
+pub fn is_ncz_container(path: &Path) -> bool {
+    inspect(path).is_ok_and(|info| info.entries.iter().any(|e| e.name.to_ascii_lowercase().ends_with(".ncz")))
+}
+
+/// The Program NCA (or compressed NCZ inside an NSZ/XCZ): the largest plain `.nca`/`.ncz`.
 pub fn program_nca(entries: &[Entry]) -> Option<&Entry> {
-    entries.iter().filter(|e| e.name.ends_with(".nca") && !e.name.ends_with(".cnmt.nca")).max_by_key(|e| e.size)
+    entries
+        .iter()
+        .filter(|e| {
+            let l = e.name.to_ascii_lowercase();
+            (l.ends_with(".nca") && !l.ends_with(".cnmt.nca")) || (l.ends_with(".ncz") && !l.ends_with(".cnmt.ncz"))
+        })
+        .max_by_key(|e| e.size)
 }
 
 fn has_update_ticket(entries: &[Entry]) -> bool {
@@ -242,6 +325,29 @@ fn version_text(v: u64) -> String {
 }
 
 pub fn check_base(path: &Path) -> FileCheck {
+    if is_nup(path) {
+        let info = match inspect_nup(path) {
+            Ok(i) => i,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return check("bad", "file_missing"),
+            Err(_) => return check("bad", "not_nsp"),
+        };
+        let mut c = if info.declared_size != 0 && info.size < info.declared_size {
+            check("bad", "nup_truncated")
+        } else if !info.has_exefs || !info.has_romfs {
+            check("bad", "no_program")
+        } else if let Some(tid) = info.base_id && tid != TITLE_BASE {
+            let mut c = check("bad", "other_title");
+            c.params.push(("title".into(), format!("{tid:016X}")));
+            c
+        } else if info.base_id == Some(TITLE_BASE) && info.has_update {
+            check("ok", "base_ok")
+        } else {
+            check("warn", "base_unverified")
+        };
+        c.size = Some(info.size);
+        c.program_size = Some(info.size);
+        return c;
+    }
     let info = match inspect(path) {
         Ok(i) => i,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return check("bad", "file_missing"),
@@ -532,5 +638,58 @@ mod tests {
         std::fs::write(&p, "hello world").unwrap();
         assert_eq!(check_keys(&p).code, "keys_format");
         std::fs::remove_file(p).unwrap();
+    }
+
+    fn make_nup(base_id: u64, with_update: bool, with_dlc: bool, truncate_declared: bool) -> std::path::PathBuf {
+        let mut nt = 1u32;
+        if with_update { nt += 1; }
+        if with_dlc { nt += 1; }
+        let mut buf = vec![0u8; 0xB0 + (nt as usize) * 0x40];
+        buf[0..4].copy_from_slice(b"NUP\x01");
+        let declared = if truncate_declared { (buf.len() as u64) + 1024 } else { buf.len() as u64 };
+        buf[0x40..0x48].copy_from_slice(&declared.to_le_bytes());
+        buf[0x80..0x84].copy_from_slice(b"TOC\x01");
+        buf[0x84..0x88].copy_from_slice(&nt.to_le_bytes());
+        let write_title = |b: &mut [u8], i: usize, id: u64, exefs: u32, romfs: u32, ver: u32| {
+            let o = 0xB0 + i * 0x40;
+            b[o..o + 8].copy_from_slice(&id.to_le_bytes());
+            b[o + 12..o + 16].copy_from_slice(&exefs.to_le_bytes());
+            b[o + 16..o + 20].copy_from_slice(&romfs.to_le_bytes());
+            b[o + 20..o + 24].copy_from_slice(&ver.to_le_bytes());
+        };
+        let mut idx = 0;
+        write_title(&mut buf, idx, base_id, 1, 2, 0);
+        idx += 1;
+        if with_update {
+            write_title(&mut buf, idx, base_id, 3, 4, 2_883_584);
+            idx += 1;
+        }
+        if with_dlc {
+            write_title(&mut buf, idx, base_id | 0x1001, NUP_NONE, 5, 0);
+        }
+        let p = std::env::temp_dir().join(format!("klm-nup-{}.nup", crate::util::random_hex(6)));
+        std::fs::write(&p, &buf).unwrap();
+        p
+    }
+
+    #[test]
+    fn checks_nup_packages_and_ncz_entries() {
+        let good = make_nup(TITLE_BASE, true, true, false);
+        let info = inspect_nup(&good).unwrap();
+        assert_eq!(info.base_id, Some(TITLE_BASE));
+        assert!(info.has_update && info.dlc_count == 1 && info.has_exefs && info.has_romfs);
+        assert_eq!(check_base(&good).status, "ok");
+        let _ = std::fs::remove_file(&good);
+
+        let wrong = make_nup(0x0100_0000_0001_0000, false, false, false);
+        assert_eq!(check_base(&wrong).code, "other_title");
+        let _ = std::fs::remove_file(&wrong);
+
+        let trunc = make_nup(TITLE_BASE, false, false, true);
+        assert_eq!(check_base(&trunc).code, "nup_truncated");
+        let _ = std::fs::remove_file(&trunc);
+
+        let ncz_entries = vec![Entry { name: "abc.cnmt.ncz".into(), size: 10 }, Entry { name: "def.ncz".into(), size: 999 }];
+        assert_eq!(program_nca(&ncz_entries).unwrap().name, "def.ncz");
     }
 }
