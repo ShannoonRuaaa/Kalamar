@@ -1,0 +1,229 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Kalamar",
+  "repo": "CyriacFR/Kalamar",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Splatoon 3 base game (.xci or .nsp, title ID 0100C2500FC20000)",
+      "help": "Your own dump of Splatoon 3. Used once to build the native game inside this folder.",
+      "role": "game",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["xci", "nsp"],
+          "requires": ["prod"]
+        }
+      ],
+      "check": {
+        "ids": ["0100C2500FC20000"]
+      }
+    },
+    {
+      "id": "update",
+      "label": "Splatoon 3 12.0.1 update (.nsp)",
+      "help": "Required for Kalamar's 12.0.1 target.",
+      "role": "update",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["nsp"],
+          "requires": ["prod"]
+        }
+      ]
+    },
+    {
+      "id": "prod",
+      "label": "Your Switch's prod.keys",
+      "help": "Used only during setup to decrypt your own dumps with hactool. Never copied into saves.",
+      "role": "key",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["keys"]
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["Kalamar.exe"],
+    "args": ["--play", "full", "--minimized"],
+    "env": {
+      "KALAMAR_DATA": "{data}"
+    },
+    "opens": "game"
+  },
+  "prepare": {
+    "program": ["Kalamar.exe"],
+    "args": [
+      "--prepare",
+      "--install-dir={data}/game",
+      "--game={input:game}",
+      "--update={input:update}",
+      "--prod-keys={input:prod}",
+      "--allow-prereqs"
+    ],
+    "env": {
+      "KALAMAR_DATA": "{data}"
+    },
+    "label": "Extracting and compiling Splatoon 3 (12.0.1) from your copy",
+    "done": ["{data}/game/work/splatoon3-12.0.1/build/splat3.exe"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/game/work/splatoon3-12.0.1/build/kalamar.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Borderless Fullscreen",
+      "group": "Display",
+      "choices": [
+        { "label": "Windowed", "set": { "display/fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "display/fullscreen": "1" } }
+      ],
+      "defaults": { "display/fullscreen": "0" }
+    },
+    {
+      "id": "window_size",
+      "label": "Window Size",
+      "group": "Display",
+      "when": { "display/fullscreen": "0" },
+      "choices": [
+        { "label": "1280x720", "set": { "display/window_size": "1280x720" } },
+        { "label": "1920x1080", "set": { "display/window_size": "1920x1080" } },
+        { "label": "2560x1440", "set": { "display/window_size": "2560x1440" } },
+        { "label": "3840x2160", "set": { "display/window_size": "3840x2160" } }
+      ],
+      "defaults": { "display/window_size": "1920x1080" }
+    },
+    {
+      "id": "output_res",
+      "label": "Output Resolution",
+      "group": "Display",
+      "choices": [
+        { "label": "1280x720", "set": { "display/output_res": "1280x720" } },
+        { "label": "1920x1080", "set": { "display/output_res": "1920x1080" } },
+        { "label": "2560x1440", "set": { "display/output_res": "2560x1440" } },
+        { "label": "3840x2160", "set": { "display/output_res": "3840x2160" } }
+      ],
+      "defaults": { "display/output_res": "1920x1080" }
+    },
+    {
+      "id": "fps_limit",
+      "label": "Frame Rate Limit",
+      "group": "Display",
+      "choices": [
+        { "label": "30 FPS", "set": { "frame rate/fps_limit": "30" } },
+        { "label": "40 FPS", "set": { "frame rate/fps_limit": "40" } },
+        { "label": "45 FPS", "set": { "frame rate/fps_limit": "45" } },
+        { "label": "60 FPS", "set": { "frame rate/fps_limit": "60" } },
+        { "label": "90 FPS", "set": { "frame rate/fps_limit": "90" } },
+        { "label": "120 FPS", "set": { "frame rate/fps_limit": "120" } },
+        { "label": "144 FPS", "set": { "frame rate/fps_limit": "144" } },
+        { "label": "Display Refresh", "set": { "frame rate/fps_limit": "display" } }
+      ],
+      "defaults": { "frame rate/fps_limit": "60" }
+    },
+    {
+      "id": "vk_present",
+      "label": "Presentation Mode",
+      "group": "Display",
+      "choices": [
+        { "label": "Mailbox", "set": { "display/vk_present": "mailbox" } },
+        { "label": "FIFO (V-Sync)", "set": { "display/vk_present": "fifo" } },
+        { "label": "Immediate", "set": { "display/vk_present": "immediate" } }
+      ],
+      "defaults": { "display/vk_present": "mailbox" }
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaler",
+      "group": "Display",
+      "choices": [
+        { "label": "Bilinear", "set": { "display/upscaler": "bilinear" } },
+        { "label": "FSR", "set": { "display/upscaler": "fsr" } },
+        { "label": "FSR 3", "set": { "display/upscaler": "fsr3" } },
+        { "label": "FSR 4", "set": { "display/upscaler": "fsr4" } }
+      ],
+      "defaults": { "display/upscaler": "fsr" }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect Ratio",
+      "group": "Display",
+      "choices": [
+        { "label": "Keep Aspect", "set": { "display/aspect": "fit" } },
+        { "label": "Stretch", "set": { "display/aspect": "stretch" } }
+      ],
+      "defaults": { "display/aspect": "fit" }
+    },
+    {
+      "id": "perf_overlay",
+      "label": "Performance Overlay",
+      "group": "Display",
+      "choices": [
+        { "label": "Off", "set": { "display/perf_overlay": "off" } },
+        { "label": "FPS", "set": { "display/perf_overlay": "fps" } },
+        { "label": "Full", "set": { "display/perf_overlay": "full" } }
+      ],
+      "defaults": { "display/perf_overlay": "off" }
+    },
+    {
+      "id": "pad_layout",
+      "label": "Controller Layout",
+      "group": "Controls",
+      "choices": [
+        { "label": "Auto", "set": { "input/pad_layout": "auto" } },
+        { "label": "Nintendo", "set": { "input/pad_layout": "nintendo" } },
+        { "label": "Xbox", "set": { "input/pad_layout": "xbox" } }
+      ],
+      "defaults": { "input/pad_layout": "auto" }
+    },
+    {
+      "id": "motion",
+      "label": "Motion Controls",
+      "group": "Controls",
+      "choices": [
+        { "label": "Off", "set": { "input/motion": "0" } },
+        { "label": "On", "set": { "input/motion": "1" } }
+      ],
+      "defaults": { "input/motion": "1" }
+    },
+    {
+      "id": "rumble",
+      "label": "Rumble",
+      "group": "Controls",
+      "choices": [
+        { "label": "Off", "set": { "input/rumble": "0" } },
+        { "label": "On", "set": { "input/rumble": "1" } }
+      ],
+      "defaults": { "input/rumble": "1" }
+    }
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "logs": [{ "path": "{data}/game/work/splatoon3-12.0.1/userdata/logs" }]
+  },
+  "saves": ["{data}/game/work/splatoon3-12.0.1/userdata/profile/save"],
+  "handles_discord_presence": true,
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "minimum": {
+      "os": "Windows 10 or 11 x64",
+      "cpu": "x86-64-v2 CPU or newer (AVX2 optional)",
+      "gpu": "Graphics card with Vulkan 1.3 and VK_EXT_external_memory_host",
+      "storage": "About 15 GB free during the first install (about 13 GB afterwards)"
+    }
+  }
+}
