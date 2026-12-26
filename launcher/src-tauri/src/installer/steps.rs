@@ -514,6 +514,8 @@ impl Run {
             };
             return self.spawn_background(StepId::Romfs, &vpy, &args, &root, "romfs-nup", Box::new(|_| {}), Box::new(after));
         }
+        let base_src = self.req.base_nsp.clone();
+        let update_src = self.req.update_nsp.clone();
         let mut temp_ncz_files: Vec<PathBuf> = Vec::new();
         let (vpy, root) = (self.venv_py(), self.lay.root.clone());
         let mut resolve_ncz = |raw: &str, name: &str| -> Result<String, Fail> {
@@ -531,8 +533,8 @@ impl Run {
             temp_ncz_files.push(tmp.clone());
             Ok(s(&tmp))
         };
-        let effective_base = resolve_ncz(&self.req.base_nsp, "tmp-base.nsp")?;
-        let effective_update = resolve_ncz(&self.req.update_nsp, "tmp-update-romfs.nsp")?;
+        let effective_base = resolve_ncz(&base_src, "tmp-base.nsp")?;
+        let effective_update = resolve_ncz(&update_src, "tmp-update-romfs.nsp")?;
         let mut args = vec![
             "-I".into(),
             s(&kt.join("s3_merge.py")),
