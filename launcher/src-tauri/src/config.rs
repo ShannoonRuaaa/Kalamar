@@ -89,7 +89,7 @@ pub const OPERATION_MODES: [&str; 3] = ["auto", "docked", "handheld"];
 pub const TRI_MODES: [&str; 3] = ["auto", "on", "off"];
 pub const GL_UPLOAD_MIN: u32 = 128;
 pub const GL_UPLOAD_MAX: u32 = 768;
-pub const GL_UPLOAD_DEFAULT: u32 = 512;
+pub const GL_UPLOAD_DEFAULT: u32 = 384;
 
 impl Default for GraphicsPrefs {
     fn default() -> Self {
@@ -101,7 +101,7 @@ impl Default for GraphicsPrefs {
             replay_async: "auto".into(),
             ubo_snapshot: "auto".into(),
             gl_upload_mib: GL_UPLOAD_DEFAULT,
-            gl_fast_paths: true,
+            gl_fast_paths: false,
         }
     }
 }
@@ -464,7 +464,7 @@ mod tests {
             replay_async: "yes".into(),
             ubo_snapshot: "no".into(),
             gl_upload_mib: 4096,
-            gl_fast_paths: true,
+            gl_fast_paths: false,
         }
         .sanitize();
         assert_eq!(bad, GraphicsPrefs { gl_upload_mib: GL_UPLOAD_MAX, ..Default::default() });

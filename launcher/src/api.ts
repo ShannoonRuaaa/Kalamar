@@ -54,8 +54,8 @@ export const DEFAULT_GRAPHICS_PREFS: GraphicsPrefs = {
   late_input: "auto",
   replay_async: "auto",
   ubo_snapshot: "auto",
-  gl_upload_mib: 512,
-  gl_fast_paths: true,
+  gl_upload_mib: 384,
+  gl_fast_paths: false,
 };
 export type LanMode = "lan" | "relay";
 export interface LanPrefs { mode: LanMode; relay_host: string; relay_port: number; room: string; net_log: boolean; bind_any: boolean; lan_address: string }

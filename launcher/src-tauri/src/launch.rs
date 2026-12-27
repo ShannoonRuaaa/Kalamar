@@ -54,10 +54,9 @@ pub const OWNED_ENV: &[&str] = &[
     "GL_TEX_BARRIER", "GL_STATE42", "GL_STREAM42", "GL_OVERLAP42", "GL_ADAPT_SMALL_ASTC",
 ];
 
-/// Verified OpenGL adapter/replay fast-path flags enabled together when `gl_fast_paths` is on.
+/// Experimental adapter/replay flags enabled together when `gl_fast_paths` is on.
 pub const GL_FAST_PATH_ENV: &[&str] = &[
-    "GL_GROUP_COND", "GL_REUSE_SAMPLERS", "GL_REUSE_PADDING", "GL_DIRECT_UBO",
-    "GL_TEX_BARRIER", "GL_STATE42", "GL_STREAM42", "GL_OVERLAP42", "GL_ADAPT_SMALL_ASTC",
+    "GL_REUSE_SAMPLERS", "GL_DIRECT_UBO", "GL_TEX_BARRIER", "GL_ADAPT_SMALL_ASTC",
 ];
 
 /// Converts persisted graphics and performance preferences into launch environment variables.
@@ -197,6 +196,53 @@ pub fn parse_extra_args(s: &str) -> AppResult<Vec<String>> {
     }
     Ok(s.split_whitespace().map(str::to_string).collect())
 }
+
+/// Only the separate Linux GL build implements presentation through the null interface.
+pub fn select_live_gl(spec: &mut LaunchSpec, root: &Path) -> AppResult<()> {
+    if !cfg!(target_os = "linux") {
+        return Err(AppError::InvalidInput("OpenGL requires the Linux GL build".into()));
+    }
+    let build = root.join("build");
+    let exe = build.join("splat3-cond");
+    for path in [&exe, &build.join("gl-worker/gl-demand.py"), &build.join("gl-worker/totk_xlate.dll")] {
+        if !path.is_file() {
+            return Err(AppError::NotInstalled(vec![path.display().to_string()]));
+        }
+    }
+    let work = spec.cwd.join("gl-work");
+    std::fs::create_dir_all(&work).map_err(|e| AppError::io(&work, &e))?;
+    spec.exe = exe;
+    spec.args.extend(["--romfs".into(), root.join("romfs").display().to_string()]);
+    // Relative to the player's cwd to stay inside the adapter's 80-byte path limit.
+    for (k,v) in [("GL_SHADER_WORK","gl-work"), ("GL_LIVE_WORK","gl-work"),
+        ("GL_WINDOW42","1"), ("GL_STATE42","1"), ("GL_STREAM42","1"), ("GL_OVERLAP42","1"),
+        ("GL_GROUP_COND","1"), ("GL_POOL_BANKS","1"), ("GL_SCAN_GUARD","1"),
+        ("GL_PROGRAM_LIMIT","288"), ("SDL_VIDEO_DRIVER","x11"), ("EGL_PLATFORM","surfaceless"),
+        ("SDL_FRAMEBUFFER_ACCELERATION","0")] {
+        spec.env.push((k.into(),v.into()));
+    }
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn live_gl_requires_separate_renderer_and_worker() {
+    let dir = std::env::temp_dir().join(format!("klm-live-gl-{}", crate::util::random_hex(12)));
+    let build = dir.join("build");
+    std::fs::create_dir_all(build.join("gl-worker")).unwrap();
+    let mut spec = build_launch_spec(&dir, &dir.join("user"), None, &[], &[], "test", "full");
+    for file in ["splat3-cond", "gl-worker/gl-demand.py", "gl-worker/totk_xlate.dll"] {
+        assert!(select_live_gl(&mut spec, &dir).is_err());
+        assert_eq!(spec.exe, build.join("splat3"));
+        std::fs::write(build.join(file), []).unwrap();
+    }
+    select_live_gl(&mut spec, &dir).unwrap();
+    assert_eq!(spec.exe, build.join("splat3-cond"));
+    assert!(spec.cwd.join("gl-work").is_dir());
+    assert!(spec.env.contains(&("GL_SHADER_WORK".into(), "gl-work".into())));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 
 /// Ids (as in [`install::Check`]) of the required parts of the install that are missing; the launch is refused then.
 pub fn missing_for_launch(root: &Path, translator_override: Option<&Path>) -> Vec<String> {

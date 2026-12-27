@@ -660,6 +660,9 @@ fn launch_with(state: &AppState, app: AppHandle, slot: Slot, mode: &str, ignore_
     // The game started alone later follows the same Discord choice (a game installed after it was made has no copy yet).
     crate::discord::mirror_to_game(state);
     let mut spec = launch::build_launch_spec(&root, &userdata, translator.as_deref(), extra_args, &env, &launch::log_stamp(), mode);
+    if cfg.graphics.gpu_backend == "opengl" {
+        launch::select_live_gl(&mut spec, &root)?;
+    }
     if lang_env != gamelang::LangEnv::Leave {
         for n in gamelang::ENV_LANG_NAMES {
             if !spec.env_remove.iter().any(|r| r == n) && !env.iter().any(|(k, _)| k == n) {
