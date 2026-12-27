@@ -102,6 +102,7 @@ def check_python():
 HARNESS = r'''
 #include <assert.h>
 #include "cheats.c"
+void rl_ach_host_casual(const char *reason) { (void)reason; }
 
 // ---- the rest of the runtime, as far as cheats.c reaches it
 static uint8_t heap[0x1000] __attribute__((aligned(4096)));

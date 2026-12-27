@@ -27,6 +27,7 @@
 #include "fs.h"
 #include "host.h"
 #include "save_profile.h"
+#include "rl_ach_host.h"
 #include "splat3_addr.h"
 #include "platform/platform.h"
 #include "ui/menu.h"
@@ -1737,6 +1738,7 @@ static int edit_file(const char *dir, int backup, Edit edit, const void *ctx, co
         } else {
             changed = 1;
             if (ok) *ok = 1;
+            rl_ach_host_save_loaded();
             rt_log("save profile: %s applied to %s (%d changes, %s%s):%s", what, file, l.count,
                    backup ? "backup " : "no backup: a match copy", bdir, l.text);
             if (backup) {
@@ -1747,6 +1749,7 @@ static int edit_file(const char *dir, int backup, Edit edit, const void *ctx, co
         free(check);
     } else if (applied) {
         if (ok) *ok = 1;
+        rl_ach_host_save_loaded();
         rt_log("save profile: %s applied to %s: 0 changes (the save already matches; nothing written, no backup)",
                what, file);
     }
