@@ -19,7 +19,6 @@
 #include "fs.h"
 #include "gfx.h"
 #include "mods.h"
-#include "rl_ach_host.h"
 #include "nvn_api.h"
 #include "platform/platform.h"
 #include "auto_match.h"
@@ -465,7 +464,6 @@ void rt_shot_request(const char *png) {
 // counted by the back end only.
 void rt_frame_presented(const tex_t *t, uint64_t n) {
     const RtConfig *cfg = rt_config();
-    rl_ach_host_frame();
     series_shot(t, n);
     if (__atomic_load_n(&shot_pending, __ATOMIC_RELAXED)) {
         char *p = __atomic_exchange_n(&shot_pending, NULL, __ATOMIC_ACQ_REL);

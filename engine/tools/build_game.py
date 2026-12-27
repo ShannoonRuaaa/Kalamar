@@ -350,11 +350,7 @@ def runtime_sources(skip=()):
     """Every runtime/*.c, *.cpp, platform/*.c, *.rc, the in-game menu (ui/*.cpp) and Dear ImGui of this OS except the
     names in skip, so a task adds a file without editing this script."""
     pats = ('*.c', '*.cpp', 'platform/*.c', '*.rc', 'ui/*.cpp', 'third_party/imgui/*.cpp',
-            'third_party/imgui/backends/*.cpp',
-            'third_party/rl_achievements/src/*.c',
-            'third_party/rl_achievements/third_party/cjson/*.c',
-            'third_party/rl_achievements/third_party/rcheevos/src/runtime/*.c',
-            'third_party/rl_achievements/third_party/rcheevos/src/util/*.c')
+            'third_party/imgui/backends/*.cpp')
     return sorted(p for pat in pats for p in RUNTIME.glob(pat) if p.name not in skip and not other_os(p.name) and
                   p.name != ('kalamar.rc' if FAMILY == 'totk' else 'totk.rc'))
 
@@ -438,12 +434,7 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
     inc = f'-I {cmd_path(RUNTIME)} -I {cmd_path(gen)}'
     vma = f'{cmd_path(DEPS / "include")} -I {cmd_path(DEPS / "include" / "vma")}' if DEPS else cmd_path(vma_include())
     imgui = cmd_path(RUNTIME / 'third_party' / 'imgui')
-    rl_ach = RUNTIME / 'third_party' / 'rl_achievements'
-    rl_inc = (f'-DRC_DISABLE_LUA -I {cmd_path(rl_ach / "include")} '
-              f'-I {cmd_path(rl_ach / "third_party" / "cjson")} '
-              f'-I {cmd_path(rl_ach / "third_party" / "rcheevos" / "include")} '
-              f'-I {cmd_path(rl_ach / "third_party" / "rcheevos" / "src")}')
-    rt_inc = f'{inc} -I {cmd_path(out)} -I {vma} -I {imgui} {rl_inc}'   # romfs_config.h, vk_mem_alloc.h (+ deps headers), imgui.h, rl_achievements
+    rt_inc = f'{inc} -I {cmd_path(out)} -I {vma} -I {imgui}'   # romfs_config.h, vk_mem_alloc.h (+ deps headers), imgui.h
     libs = [f'-L {cmd_path(DEPS / "lib")}'] + (LLVM_LINK_LIBS if WIN else LINK_LIBS) if DEPS else LINK_LIBS
     # A compiler cache (sccache) may front clang: every lift rewrites the generated chunks with the same contents, so
     # the cached objects save the compile step on the next build.

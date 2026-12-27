@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 
-const KIT_TOOLS: &[&str] = &["s3_extract.py", "s3_merge.py", "profile/s3save.py", "profile/profile.example.json"];
+const KIT_TOOLS: &[&str] = &["s3_nup.py", "s3_ncz.py", "s3_extract.py", "s3_merge.py", "profile/s3save.py", "profile/profile.example.json"];
 const BINARY: &[&str] = &[".ico", ".png", ".jpg", ".ttf", ".otf", ".bmp", ".gif", ".webp"];
 
 fn arg(name: &str) -> String {

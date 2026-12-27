@@ -33,29 +33,22 @@ export type DataFolder =
   | { kind: "deferred"; from: string; reason: "old_launcher" | "update_trial" | "in_use" | "busy" | "game_in_folder" | "failed" }
   | { kind: "both"; from: string; left: "game" | "copy" | "data" };
 export interface AppInfo { name: string; version: string; data_dir: string; data_folder?: DataFolder; cpu_level?: string | null }
-export type GpuBackend = "auto" | "vulkan" | "opengl";
 export type CpuTarget = "auto" | "v2" | "v3";
 export type OperationMode = "auto" | "docked" | "handheld";
 export type TriMode = "auto" | "on" | "off";
 export interface GraphicsPrefs {
-  gpu_backend: GpuBackend;
   cpu_target: CpuTarget;
   operation_mode: OperationMode;
   late_input: TriMode;
   replay_async: TriMode;
   ubo_snapshot: TriMode;
-  gl_upload_mib: number;
-  gl_fast_paths: boolean;
 }
 export const DEFAULT_GRAPHICS_PREFS: GraphicsPrefs = {
-  gpu_backend: "auto",
   cpu_target: "auto",
   operation_mode: "auto",
   late_input: "auto",
   replay_async: "auto",
   ubo_snapshot: "auto",
-  gl_upload_mib: 512,
-  gl_fast_paths: true,
 };
 export type LanMode = "lan" | "relay";
 export interface LanPrefs { mode: LanMode; relay_host: string; relay_port: number; room: string; net_log: boolean; bind_any: boolean; lan_address: string }

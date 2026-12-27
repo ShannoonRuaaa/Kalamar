@@ -86,7 +86,11 @@ fn run(cli: PrepareCli) -> i32 {
         cfg.root = Some(lay.game().display().to_string());
         cfg.install.dir = Some(cli.install_dir.clone());
         cfg.install.pending = false;
-        let _ = config::save(&data_dir, &cfg);
+        cfg.graphics.cpu_target = cli.cpu_target.clone().unwrap_or_else(|| "auto".into());
+        if let Err(e) = config::save(&data_dir, &cfg) {
+            emit_line(&format!("Could not save the installation settings: {e}"));
+            return 1;
+        }
         emit_line("progress 1 Already built");
         return 0;
     }
@@ -100,7 +104,7 @@ fn run(cli: PrepareCli) -> i32 {
         force_rebuild: cli.force_rebuild,
         free_build_files: cli.free_build_files,
         low_priority: cli.low_priority,
-        cpu_target: cli.cpu_target,
+        cpu_target: cli.cpu_target.clone(),
     };
     emit_line("progress 0 Starting setup");
     let last_msg = Arc::new(Mutex::new(String::new()));
@@ -131,7 +135,11 @@ fn run(cli: PrepareCli) -> i32 {
             cfg.root = Some(lay.game().display().to_string());
             cfg.install.dir = Some(cli.install_dir);
             cfg.install.pending = false;
-            let _ = config::save(&data_dir, &cfg);
+            cfg.graphics.cpu_target = cli.cpu_target.clone().unwrap_or_else(|| "auto".into());
+            if let Err(e) = config::save(&data_dir, &cfg) {
+                emit_line(&format!("Could not save the installation settings: {e}"));
+                return 1;
+            }
             emit_line("progress 1 Ready");
             0
         }

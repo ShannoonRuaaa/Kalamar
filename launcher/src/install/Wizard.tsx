@@ -165,7 +165,7 @@ export default function Wizard({ reinstall, onExit, firstRun }: { reinstall?: bo
   const pick = async (kind: FileKind) => {
     const filters = kind === "keys"
       ? [{ name: w("wiz.filter.keys"), extensions: ["keys"] }, { name: w("wiz.filter.all"), extensions: ["*"] }]
-      : [{ name: w("wiz.filter.nsp"), extensions: ["nsp", "xci"] }, { name: w("wiz.filter.all"), extensions: ["*"] }];
+      : [{ name: w("wiz.filter.nsp"), extensions: kind === "base" ? ["nsp", "xci", "nsz", "xcz", "nup"] : ["nsp", "nsz"] }, { name: w("wiz.filter.all"), extensions: ["*"] }];
     const r = await open({ multiple: false, directory: false, filters, title: w(`wiz.file.${kind}`) });
     if (typeof r === "string") setReq((q) => ({ ...q, [kind === "base" ? "base_nsp" : kind === "update" ? "update_nsp" : "prod_keys"]: r }));
   };
@@ -175,8 +175,14 @@ export default function Wizard({ reinstall, onExit, firstRun }: { reinstall?: bo
   };
 
   const filesNeeded = dir?.needs_files ?? true;
-  const filesOk = (["base", "update", "keys"] as FileKind[]).every((k) => { const c = checks[k]; return filesNeeded ? c && c !== "busy" && c.status !== "bad" : c !== "busy" && (!c || c.status !== "bad"); })
+  const standalone = !!checks.base && checks.base !== "busy" && checks.base.params.some(([k, v]) => k === "container" && v === "nup");
+  const required: FileKind[] = standalone ? ["base"] : ["base", "update", "keys"];
+  const filesOk = required.every((k) => { const c = checks[k]; return filesNeeded ? c && c !== "busy" && c.status !== "bad" : c !== "busy" && (!c || c.status !== "bad"); })
     && !!dir && dir.absolute && dir.kind !== "other" && (dir.free == null || dir.free >= dir.need);
+
+  useEffect(() => {
+    if (standalone) setReq((r) => ({ ...r, update_nsp: "", prod_keys: "" }));
+  }, [standalone]);
 
   const toPlan = async () => {
     setPlanBusy(true);
@@ -346,10 +352,12 @@ export default function Wizard({ reinstall, onExit, firstRun }: { reinstall?: bo
           <div className="card wiz-files">
             <FileRow label={w("wiz.file.base")} hint={w("wiz.file.base.hint")} value={req.base_nsp} pickLabel={w("wiz.file.pick")}
               onChange={(v) => setReq({ ...req, base_nsp: v })} onPick={() => void pick("base")} check={<Check c={checks.base} w={w} />} invalid={fieldErr.base_nsp} />
+            {!standalone && <>
             <FileRow label={w("wiz.file.update")} hint={w("wiz.file.update.hint")} value={req.update_nsp} pickLabel={w("wiz.file.pick")}
               onChange={(v) => setReq({ ...req, update_nsp: v })} onPick={() => void pick("update")} check={<Check c={checks.update} w={w} />} invalid={fieldErr.update_nsp} />
             <FileRow label={w("wiz.file.keys")} hint={w("wiz.file.keys.hint")} value={req.prod_keys} pickLabel={w("wiz.file.pick")}
               onChange={(v) => setReq({ ...req, prod_keys: v })} onPick={() => void pick("keys")} check={<Check c={checks.keys} w={w} />} invalid={fieldErr.prod_keys} />
+            </>}
             <FileRow label={w("wiz.file.dir")} hint={advanced ? w("wiz.file.dir.hint", { sub: `work\\splatoon3-${gameTo}` }) : w("wiz.file.dir.hint2")} value={req.install_dir} pickLabel={w("wiz.file.pickdir")}
               onChange={(v) => setReq({ ...req, install_dir: v })} onPick={() => void pickDir()} invalid={fieldErr.install_dir}
               check={dir && (

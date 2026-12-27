@@ -344,6 +344,7 @@ pub fn check_base(path: &Path) -> FileCheck {
         } else {
             check("warn", "base_unverified")
         };
+        c.params.push(("container".into(), "nup".into()));
         c.size = Some(info.size);
         c.program_size = Some(info.size);
         return c;

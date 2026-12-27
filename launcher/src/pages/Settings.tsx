@@ -55,7 +55,6 @@ function SegRow<T extends string>({ id, label, value, options, onChange }: { id:
   );
 }
 
-const GL_CACHE_SIZES = [256, 384, 512, 640, 768] as const;
 
 function GraphicsBlock() {
   const { t } = useI18n();
@@ -70,27 +69,6 @@ function GraphicsBlock() {
   return (
     <div className="set-block">
       <div className="set-block-head"><h3>{t("set.graphics")}</h3></div>
-      <SegRow id="gfx-gpu" label={t("set.graphics.gpu")} value={prefs.gpu_backend} onChange={(v) => save({ gpu_backend: v })} options={[
-        { value: "auto", label: t("set.graphics.gpu.auto") },
-        { value: "vulkan", label: t("set.graphics.gpu.vulkan") },
-        { value: "opengl", label: t("set.graphics.gpu.opengl") },
-      ]} />
-      {prefs.gpu_backend === "opengl" && (
-        <>
-          <p className="hint">{t("set.graphics.gpu.opengl.hint")}</p>
-          <div className="row">
-            <span id="gfx-gl-upload">{t("set.graphics.gl.upload")}</span>
-            <div className="seg" role="radiogroup" aria-labelledby="gfx-gl-upload">
-              {GL_CACHE_SIZES.map((mib) => (
-                <button key={mib} type="button" role="radio" aria-checked={prefs.gl_upload_mib === mib} className={`seg-btn ${prefs.gl_upload_mib === mib ? "on" : ""}`} onClick={() => save({ gl_upload_mib: mib })}>
-                  {mib} MiB
-                </button>
-              ))}
-            </div>
-          </div>
-          <Switch checked={prefs.gl_fast_paths} onChange={(v) => save({ gl_fast_paths: v })} label={t("set.graphics.gl.fast")} hint={t("set.graphics.gl.fast.hint")} />
-        </>
-      )}
       <SegRow id="gfx-mode" label={t("set.graphics.mode")} value={prefs.operation_mode} onChange={(v) => save({ operation_mode: v })} options={[
         { value: "auto", label: t("set.graphics.mode.auto") },
         { value: "docked", label: t("set.graphics.mode.docked") },
