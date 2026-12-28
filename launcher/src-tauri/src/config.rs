@@ -87,8 +87,9 @@ pub const GPU_BACKENDS: [&str; 3] = ["auto", "vulkan", "opengl"];
 pub const CPU_TARGETS: [&str; 3] = ["auto", "v2", "v3"];
 pub const OPERATION_MODES: [&str; 3] = ["auto", "docked", "handheld"];
 pub const TRI_MODES: [&str; 3] = ["auto", "on", "off"];
-pub const GL_UPLOAD_MIN: u32 = 128;
-pub const GL_UPLOAD_MAX: u32 = 768;
+// The live adapter ignores budgets above 640 MiB and falls back to 96 MiB.
+pub const GL_UPLOAD_MIN: u32 = 96;
+pub const GL_UPLOAD_MAX: u32 = 640;
 pub const GL_UPLOAD_DEFAULT: u32 = 384;
 
 impl Default for GraphicsPrefs {
@@ -218,7 +219,11 @@ pub fn load(data_dir: &Path) -> LauncherConfig {
         return LauncherConfig::default();
     };
     match serde_json::from_str::<LauncherConfig>(&text) {
-        Ok(c) => c,
+        Ok(mut c) => {
+            // Keep the selected preset and the renderer in sync for older configs.
+            c.graphics.gl_upload_mib = c.graphics.gl_upload_mib.clamp(GL_UPLOAD_MIN, GL_UPLOAD_MAX);
+            c
+        }
         Err(_) => {
             let _ = std::fs::rename(&path, path.with_extension("json.bad"));
             LauncherConfig::default()
@@ -456,6 +461,10 @@ mod tests {
         };
         save(&d, &LauncherConfig { graphics: custom.clone(), ..old }).unwrap();
         assert_eq!(load(&d).graphics, custom);
+        let mut legacy = load(&d);
+        legacy.graphics.gl_upload_mib = 768;
+        save(&d, &legacy).unwrap();
+        assert_eq!(load(&d).graphics.gl_upload_mib, 640);
         let bad = GraphicsPrefs {
             gpu_backend: "directx".into(),
             cpu_target: "v9".into(),

@@ -752,7 +752,11 @@ mod tests {
 
         let gl_fast = graphics_env(&GraphicsPrefs { gpu_backend: "opengl".into(), gl_upload_mib: 999, gl_fast_paths: true, ..Default::default() });
         assert_eq!(gl_fast[0], ("TOTK_GPU".into(), "null".into()));
-        assert_eq!(gl_fast[1], ("GL_UPLOAD_MIB".into(), "768".into()));
+        assert_eq!(gl_fast[1], ("GL_UPLOAD_MIB".into(), "640".into()));
+        for mib in [96, 128, 256, 384, 512, 640] {
+            let prefs = GraphicsPrefs { gpu_backend: "opengl".into(), gl_upload_mib: mib, ..Default::default() };
+            assert_eq!(graphics_env(&prefs)[1], ("GL_UPLOAD_MIB".into(), mib.to_string()));
+        }
         assert!(gl_fast.iter().any(|(k, v)| k == "GL_REUSE_SAMPLERS" && v == "1"));
         assert!(gl_fast.iter().any(|(k, v)| k == "GL_DIRECT_UBO" && v == "1"));
         assert_eq!(gl_fast.len(), 2 + GL_FAST_PATH_ENV.len());

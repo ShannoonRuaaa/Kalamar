@@ -55,7 +55,7 @@ function SegRow<T extends string>({ id, label, value, options, onChange }: { id:
   );
 }
 
-const GL_CACHE_SIZES = [256, 384, 512, 640, 768] as const;
+const GL_CACHE_SIZES = [96, 128, 256, 384, 512, 640] as const;
 
 function GraphicsBlock() {
   const { t } = useI18n();
